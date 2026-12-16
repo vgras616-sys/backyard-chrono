@@ -144,7 +144,7 @@ tr.outrow td{color:var(--mute)}
 <section class="view" id="v-rank" hidden>
   <div class="prizes" id="gstats"></div>
   <div class="prizes" id="prizes"></div>
-  <div class="scroll"><table><thead><tr><th>#</th><th>Coureur</th><th class="num">Tours</th><th class="num">Km</th><th class="num">Temps total</th><th class="num">Moy.</th><th class="num">Meilleur</th><th class="num">Plus lent</th><th>Statut</th></tr></thead><tbody id="rankBody"></tbody></table></div>
+  <div class="scroll"><table><thead><tr><th>#</th><th>Coureur</th><th class="num">Tours</th><th class="num">Km</th><th class="num">Allure moy.</th><th class="num">Temps total</th><th class="num">Moy.</th><th class="num">Meilleur</th><th class="num">Plus lent</th><th>Statut</th></tr></thead><tbody id="rankBody"></tbody></table></div>
 </section>
 
 <style>.feed{list-style:none;margin:0;padding:0;display:grid;gap:8px}.feed li{display:flex;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.feed time{font-variant-numeric:tabular-nums;color:var(--mute);min-width:48px}.feed li.win{border-color:var(--go);background:var(--go-soft)}.feed li.bad{border-color:var(--stop)}</style>
@@ -548,7 +548,7 @@ function renderRank(){
   ranking().forEach(function(x,i){
     var st=stat(lapTimes(x.r));
     var tr=h('tr',{class:S.winner===x.r.id?'winner':x.r.status==='out'?'outrow':''},
-      h('td',{text:String(i+1)}),h('td',{text:x.r.name}),h('td',{class:'num',text:String(x.n)}),h('td',{class:'num',text:num(kmOf(x.r))}),h('td',{class:'num',text:x.n?fmt(x.t):'—'}),h('td',{class:'num',text:st?fmt(st.avg):'—'}),h('td',{class:'num',text:st?fmt(st.min):'—'}),h('td',{class:'num',text:st?fmt(st.max):'—'}),h('td',{text:statusText(x.r)}));
+      h('td',{text:String(i+1)}),h('td',{text:x.r.name}),h('td',{class:'num',text:String(x.n)}),h('td',{class:'num',text:num(kmOf(x.r))}),h('td',{class:'num',text:pace(x.t,kmOf(x.r))}),h('td',{class:'num',text:x.n?fmt(x.t):'—'}),h('td',{class:'num',text:st?fmt(st.avg):'—'}),h('td',{class:'num',text:st?fmt(st.min):'—'}),h('td',{class:'num',text:st?fmt(st.max):'—'}),h('td',{text:statusText(x.r)}));
     body.appendChild(tr);
   });
   var gs=$('#gstats');gs.textContent='';
@@ -556,7 +556,7 @@ function renderRank(){
     var c=h('div',{class:'card prize'},h('h3',{text:g.title}));
     if(!g.st){c.appendChild(h('div',{class:'val',text:'Pas encore de tour'}))}
     else{
-      c.appendChild(h('div',{class:'who',text:'Moyenne '+fmt(g.st.avg)}));
+      c.appendChild(h('div',{class:'who',text:'Moyenne '+fmt(g.st.avg)+' ('+pace(g.st.avg,g.title==='Boucle courte'?S.cfg.shortKm:S.cfg.classicKm)+')'}));
       c.appendChild(h('div',{class:'val',text:g.st.n+' passages'}));
       c.appendChild(h('div',{class:'val',text:'Plus rapide : '+fmt(g.fast.t)+' ('+runner(g.fast.id).name+', tour '+g.fast.lap.n+')'}));
       c.appendChild(h('div',{class:'val',text:'Plus lente : '+fmt(g.slow.t)+' ('+runner(g.slow.id).name+', tour '+g.slow.lap.n+')'}));
@@ -710,6 +710,7 @@ function renderBig(){
 }
 
 /* ---------- fil d'événements, distances ---------- */
+function pace(ms,km){if(!ms||!km)return '\u2014';var sec=Math.round(ms/1000/km),m=Math.floor(sec/60);return m+':'+pad(sec%60)+'/km'}
 function kmOf(r){var k=0;S.laps.forEach(function(l){if(l.arr[r.id]!=null)k+=l.phase==='short'?S.cfg.shortKm:S.cfg.classicKm});return k}
 function sinceStart(r){
   if(!S.laps.length)return 0;
@@ -831,7 +832,7 @@ function renderProfils(){
   $('#profHint').textContent=S.runners.length?'Chacun touche sa fiche pour remplir son profil : photo, phrase, objectif, meilleurs temps du 1 km au marathon et plus longue distance en course.':'Les profils apparaîtront dès que la liste des coureurs sera prête.';
   S.runners.forEach(function(r){
     var p=P[r.id]||{};
-    g.appendChild(h('button',{class:'pc',type:'button',onclick:function(){openProfile(r)}},avatar(r,false),h('span',{class:'nm',text:r.name}),h('span',{class:'ph',text:statusText(r)}),h('span',{class:'ph',text:(function(){var st=stat(lapTimes(r));return st?num(kmOf(r))+' km · '+st.n+' tour'+(st.n>1?'s':'')+' · moy. '+fmt(st.avg)+' · meilleur '+fmt(st.min):'Pas encore de tour'})()}),h('span',{class:'ph',text:p.phrase?'\u201c'+p.phrase+'\u201d':'Profil à compléter'})));
+    g.appendChild(h('button',{class:'pc',type:'button',onclick:function(){openProfile(r)}},avatar(r,false),h('span',{class:'nm',text:r.name}),h('span',{class:'ph',text:statusText(r)}),h('span',{class:'ph',text:(function(){var st=stat(lapTimes(r));return st?num(kmOf(r))+' km · '+pace(total(r),kmOf(r))+' · '+st.n+' tour'+(st.n>1?'s':'')+' · moy. '+fmt(st.avg)+' · meilleur '+fmt(st.min):'Pas encore de tour'})()}),h('span',{class:'ph',text:p.phrase?'\u201c'+p.phrase+'\u201d':'Profil à compléter'})));
   });
 }
 function openProfile(r){
@@ -851,6 +852,7 @@ function openProfile(r){
     var kS=0,kC=0;S.laps.forEach(function(l){if(l.arr[r.id]!=null){if(l.phase==='short')kS+=S.cfg.shortKm;else kC+=S.cfg.classicKm}});
     tot.appendChild(h('div',null,h('b',{text:'Distance totale'}),document.createTextNode(num(kmOf(r))+' km')));
     tot.appendChild(h('div',null,h('b',{text:'Courte + classique'}),document.createTextNode(num(kS)+' + '+num(kC)+' km')));
+    tot.appendChild(h('div',null,h('b',{text:'Allure moyenne'}),document.createTextNode(pace(total(r),kmOf(r)))));
     tot.appendChild(h('div',null,h('b',{text:'Temps couru'}),document.createTextNode(fmt(total(r)))));
     tot.appendChild(h('div',null,h('b',{text:'Depuis le départ'}),document.createTextNode(fmt(sinceStart(r)))));
     nodes.push(tot);nodes.push(sb)}
