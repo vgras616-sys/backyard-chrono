@@ -1,0 +1,26 @@
+{
+  "rules": {
+    "tournoi": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email_verified === true && auth.token.email === 'TON_ADRESSE@gmail.com'"
+    },
+    "backyard": {
+      ".read": true,
+      "etat": {
+        ".write": "auth != null && auth.token.email_verified === true && auth.token.email === 'TON_ADRESSE@gmail.com'"
+      },
+      "pronos": {
+        "$k": {
+          ".write": "auth != null",
+          ".validate": "newData.hasChildren(['name','w','n','f','q']) && newData.child('name').val().length < 30"
+        }
+      },
+      "profils": {
+        "$id": {
+          ".write": "auth != null",
+          ".validate": "newData.hasChildren() && (!newData.child('photo').exists() || newData.child('photo').val().length < 60000)"
+        }
+      }
+    }
+  }
+}

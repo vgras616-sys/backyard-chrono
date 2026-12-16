@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chrono backyard</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBnsWiikG6MT6Y2p9vNz4IPEjPqOF-PMBM",
+  authDomain: "tournoi-taktic.firebaseapp.com",
+  databaseURL: "https://tournoi-taktic-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "tournoi-taktic",
+  appId: "1:35656556898:web:966f5b22c07e6462e30c3b"
+};
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Mise en page : en-tête + onglets, puis un panneau chrono et une grille de tuiles coureurs */
+:root{--ink:#0f1b2d;--paper:#f2f5f9;--card:#fff;--line:#d6dde8;--mute:#566377;--accent:#1d4ed8;--accent-soft:#e2eaff;--go:#12803d;--go-soft:#dbf3e4;--warn:#b45309;--warn-soft:#ffecd2;--stop:#b91c1c;--stop-soft:#fde3e3;--display:'Barlow Condensed','Arial Narrow',sans-serif;--body:'Barlow',system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#e8eef8;--paper:#0a1120;--card:#121c30;--line:#263450;--mute:#93a1b8;--accent:#7aa2ff;--accent-soft:#16264a;--go:#4ade80;--go-soft:#10301f;--warn:#fbbf24;--warn-soft:#3a2a0c;--stop:#f87171;--stop-soft:#3a1414;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#e8eef8;--paper:#0a1120;--card:#121c30;--line:#263450;--mute:#93a1b8;--accent:#7aa2ff;--accent-soft:#16264a;--go:#4ade80;--go-soft:#10301f;--warn:#fbbf24;--warn-soft:#3a2a0c;--stop:#f87171;--stop-soft:#3a1414;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.45 var(--body);-webkit-text-size-adjust:100%}
+h1,h2,h3{text-wrap:balance;margin:0}
+button{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--paper);border-bottom:1px solid var(--line)}
+.top-in{max-width:960px;margin:0 auto;padding:10px 16px 0;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.brand{font-family:var(--display);font-weight:700;font-size:28px;letter-spacing:.02em;text-transform:uppercase}
+.sync{font-size:13px;color:var(--mute);display:flex;gap:6px;align-items:center}
+.sync i{width:9px;height:9px;border-radius:50%;background:var(--mute);display:inline-block}
+.sync.ok i{background:var(--go)}.sync.err i{background:var(--stop)}
+.tabs{max-width:960px;margin:0 auto;padding:6px 8px 0;display:flex;gap:2px;overflow-x:auto}
+.tabs button{flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font-weight:600;color:var(--mute);cursor:pointer;min-height:44px}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+main{max-width:960px;margin:0 auto;padding:16px}
+.view[hidden]{display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border-radius:12px;border:2px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.go{background:var(--go);border-color:var(--go);color:#fff}
+.btn.danger{border-color:var(--stop);color:var(--stop)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.muted{color:var(--mute)}
+</style>
+<header class="top">
+  <div class="top-in">
+    <div class="brand">Chrono backyard</div>
+    <div class="sync" id="sync"><i></i><span>Connexion…</span></div>
+    <button class="btn" id="alertBtn" type="button" style="min-height:40px">Alertes</button>
+    <button class="btn" id="loginBtn" type="button" style="min-height:40px">Organisateur</button>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="course" aria-selected="true">Boucle en cours</button>
+    <button role="tab" data-tab="rank" aria-selected="false">Classement</button>
+    <button role="tab" data-tab="fil" aria-selected="false">Fil</button>
+    <button role="tab" data-tab="hist" aria-selected="false">Historique</button>
+    <button role="tab" data-tab="pron" aria-selected="false">Pronos</button>
+    <button role="tab" data-tab="prof" aria-selected="false">Coureurs</button>
+    <button role="tab" data-tab="set" aria-selected="false">Réglages</button>
+  </nav>
+</header>
+
+<main>
+<style>
+.panel{display:grid;gap:12px;margin-bottom:14px}
+.phase{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.phase h2{font-family:var(--display);font-weight:700;font-size:26px;text-transform:uppercase;letter-spacing:.02em}
+.chip{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:14px}
+.clock{font-family:var(--display);font-weight:700;font-size:clamp(64px,22vw,112px);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.clock.over{color:var(--stop)}
+.cap{color:var(--mute);font-size:14px;margin-top:2px}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar>div{height:100%;width:0;background:var(--accent)}
+.bar.late>div{background:var(--stop)}
+.alert{padding:12px 14px;border-radius:12px;background:var(--warn-soft);color:var(--ink);border:1px solid var(--warn)}
+.alert.win{background:var(--go-soft);border-color:var(--go)}
+.alert[hidden]{display:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:14px}
+.tile{display:flex;border:2px solid var(--line);border-radius:12px;background:var(--card);overflow:hidden}
+.tile .main{flex:1;min-width:0;text-align:left;padding:10px 12px;min-height:78px;border:0;background:none;display:grid;align-content:center;gap:1px;cursor:pointer}
+.tile .main:disabled{cursor:default}
+.tile .bib{font-family:var(--display);font-weight:700;font-size:15px;color:var(--mute);letter-spacing:.04em}
+.tile .nm{font-weight:600;font-size:19px;overflow-wrap:anywhere}
+.tile .sub{font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.tile .more{width:42px;border:0;border-left:1px solid var(--line);background:none;color:var(--mute);font-size:22px;cursor:pointer}
+.tile.wait{border-color:var(--accent)}
+.tile.wait .main:active{background:var(--accent-soft)}
+.tile.done{border-color:var(--go);background:var(--go-soft)}
+.tile.done .sub{color:var(--go);font-weight:600}
+.tile.out{opacity:.6;border-style:dashed}
+.tile.out .nm{text-decoration:line-through}
+.empty{text-align:center;padding:28px 16px}
+.empty h2{font-size:22px;margin-bottom:6px}
+</style>
+<section class="view" id="v-course">
+  <div class="card panel" id="panel">
+    <div class="phase"><h2 id="lapTitle">Tour 1</h2><span class="chip" id="phaseChip">Boucle courte</span></div>
+    <div><div class="clock" id="clock">00:00</div><div class="cap" id="clockCap">Durée du tour</div></div>
+    <div class="bar" id="bar"><div></div></div>
+    <div class="cap" id="rule"></div>
+    <div class="alert" id="alert" hidden></div>
+    <button class="btn primary" id="mainBtn" type="button">Donner le départ</button>
+    <div class="row"><button class="btn" id="undoBtn" type="button" hidden>Annuler la dernière arrivée</button><button class="btn" id="bigBtn" type="button">Écran géant</button></div>
+  </div>
+  <div id="emptyBox" class="card empty" hidden>
+    <h2>Aucun coureur pour l'instant</h2>
+    <p class="muted">Ajoute les noms des participants dans Réglages, puis reviens ici pour lancer le premier tour.</p>
+    <button class="btn primary" type="button" id="goSet">Ajouter les coureurs</button>
+  </div>
+  <div class="cap" id="tilesHelp"></div>
+  <div class="tiles" id="tiles"></div>
+</section>
+
+<style>
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:13px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+td.num,th.num{text-align:right}
+tr.winner td{background:var(--go-soft);font-weight:600}
+tr.outrow td{color:var(--mute)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.prizes{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-bottom:14px}
+.prize h3{font-family:var(--display);font-size:18px;text-transform:uppercase;letter-spacing:.03em;color:var(--mute)}
+.prize .who{font-weight:600;font-size:20px;margin-top:4px;overflow-wrap:anywhere}
+.prize .val{font-variant-numeric:tabular-nums;color:var(--mute);font-size:14px}
+.hist td:first-child,.hist th:first-child{position:sticky;left:0;background:var(--card);border-right:1px solid var(--line)}
+.hist td.x{color:var(--stop)}
+</style>
+<section class="view" id="v-rank" hidden>
+  <div class="prizes" id="gstats"></div>
+  <div class="prizes" id="prizes"></div>
+  <div class="scroll"><table><thead><tr><th>#</th><th>Coureur</th><th class="num">Tours</th><th class="num">Km</th><th class="num">Temps total</th><th class="num">Moy.</th><th class="num">Meilleur</th><th class="num">Plus lent</th><th>Statut</th></tr></thead><tbody id="rankBody"></tbody></table></div>
+</section>
+
+<style>.feed{list-style:none;margin:0;padding:0;display:grid;gap:8px}.feed li{display:flex;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.feed time{font-variant-numeric:tabular-nums;color:var(--mute);min-width:48px}.feed li.win{border-color:var(--go);background:var(--go-soft)}.feed li.bad{border-color:var(--stop)}</style>
+<section class="view" id="v-fil" hidden>
+  <ul class="feed" id="feed"></ul>
+</section>
+
+<section class="view" id="v-hist" hidden>
+  <p class="muted" id="histEmpty" hidden>Les temps au tour apparaîtront ici dès le premier tour.</p>
+  <div class="scroll"><table class="hist"><thead id="histHead"></thead><tbody id="histBody"></tbody></table></div>
+</section>
+
+<style>
+.stack{display:grid;gap:14px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--mute);font-weight:500}
+select{width:100%;font:inherit;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px}
+input[type=number],textarea{width:100%;font:inherit;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px}
+textarea{min-height:96px;resize:vertical}
+.sect h2{font-family:var(--display);font-size:22px;text-transform:uppercase;letter-spacing:.03em;margin-bottom:8px}
+.rlist{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px}
+.rlist li{display:flex;align-items:center;gap:10px;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:10px}
+.rlist li span{flex:1;overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.hint{font-size:14px;color:var(--mute)}
+</style>
+<style>
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.pc{display:grid;gap:6px;justify-items:center;text-align:center;padding:12px 8px;border:1px solid var(--line);border-radius:14px;background:var(--card);cursor:pointer;min-height:44px;font:inherit;color:inherit}
+.av{width:84px;height:84px;border-radius:50%;object-fit:cover;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-family:var(--display);font-weight:700;font-size:36px;overflow:hidden}
+.av.big{width:132px;height:132px;font-size:54px;margin:0 auto}
+.pc .nm{font-weight:600}
+.pc .ph{font-size:13px;color:var(--mute);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.recs{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.recs div{background:var(--paper);border-radius:10px;padding:8px 10px;font-variant-numeric:tabular-nums}
+.recs b{display:block;font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase}
+.quote{font-style:italic;text-align:center}
+.sheet{max-height:92vh;overflow:auto}
+.sheet input[type=text]{width:100%;font:inherit;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px}
+</style>
+<section class="view" id="v-pron" hidden>
+  <div class="card stack" id="pronForm"></div>
+  <h2 style="font-family:var(--display);font-size:22px;text-transform:uppercase;margin:18px 0 8px">Classement des pronostiqueurs</h2>
+  <div class="scroll"><table><thead><tr><th>#</th><th>Pseudo</th><th class="num">Points</th></tr></thead><tbody id="pronBody"></tbody></table></div>
+  <p class="hint" id="pronRules"></p>
+</section>
+
+<section class="view" id="v-prof" hidden>
+  <p class="muted" id="profHint"></p>
+  <div class="pgrid" id="pgrid"></div>
+</section>
+
+<section class="view" id="v-set" hidden>
+  <div class="stack">
+    <div class="card sect">
+      <h2>Format de l'épreuve</h2>
+      <div class="fields">
+        <label class="f">Tours de boucle courte<input type="number" id="cShortLaps" min="0" max="50" inputmode="numeric"></label>
+        <label class="f">Longueur courte (km)<input type="number" id="cShortKm" min="0.5" step="0.1" inputmode="decimal"></label>
+        <label class="f">Délai court (min)<input type="number" id="cShortMin" min="5" max="180" inputmode="numeric"></label>
+        <label class="f">Longueur classique (km)<input type="number" id="cClassicKm" min="0.5" step="0.1" inputmode="decimal"></label>
+        <label class="f">Délai classique (min)<input type="number" id="cClassicMin" min="5" max="180" inputmode="numeric"></label>
+      </div>
+      <p class="hint" id="speedHint"></p>
+    </div>
+    <div class="card sect">
+      <h2>Coureurs</h2>
+      <label class="f">Un nom par ligne, ou séparés par des virgules<textarea id="names" placeholder="Prénom 1&#10;Prénom 2&#10;Prénom 3"></textarea></label>
+      <div class="row" style="margin-top:10px"><button class="btn primary" type="button" id="addBtn">Ajouter à la liste</button></div>
+      <ul class="rlist" id="rlist"></ul>
+      <p class="hint" id="rhint"></p>
+    </div>
+    <div class="card sect">
+      <h2>Résultats et remise à zéro</h2>
+      <div class="row">
+        <button class="btn" type="button" id="copyBtn">Copier le résultat</button>
+        <button class="btn danger" type="button" id="resetBtn">Tout effacer</button>
+      </div>
+      <p class="hint">Le résultat copié contient le classement et les prix annexes, prêt à coller dans la conversation du groupe.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<style>
+.veil{position:fixed;inset:0;z-index:20;background:rgba(5,10,20,.55);display:flex;align-items:flex-end;justify-content:center;padding:12px}
+.veil[hidden]{display:none}
+.sheet{width:100%;max-width:460px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:10px}
+.sheet h3{font-family:var(--display);font-size:22px;text-transform:uppercase;letter-spacing:.03em}
+.sheet textarea{min-height:160px}
+@media (min-width:600px){.veil{align-items:center}}
+</style>
+<style>
+.flash{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--accent);color:#fff;cursor:pointer}
+.flash.warn{background:var(--warn);color:#1b1000}
+.flash.stop{background:var(--stop);color:#fff}
+.flash[hidden]{display:none}
+.flash .ft{font-family:var(--display);font-weight:700;font-size:clamp(44px,13vw,120px);line-height:1;text-transform:uppercase}
+.flash .fs{font-size:clamp(20px,5vw,38px);margin-top:14px}
+.big{position:fixed;inset:0;z-index:30;background:var(--paper);overflow:auto;padding:18px}
+.big[hidden]{display:none}
+.big .bh{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.big .bt{font-family:var(--display);font-weight:700;font-size:clamp(30px,6vw,64px);text-transform:uppercase}
+.big .bc{font-family:var(--display);font-weight:700;font-size:clamp(80px,22vw,260px);line-height:1;text-align:center;font-variant-numeric:tabular-nums}
+.big .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:18px;margin-top:14px}
+.big h3{font-family:var(--display);text-transform:uppercase;font-size:28px;color:var(--mute);margin-bottom:6px}
+.big ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.big li{display:flex;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-size:clamp(20px,3.2vw,34px);font-variant-numeric:tabular-nums}
+.big li.in{border-color:var(--go);background:var(--go-soft)}
+</style>
+<div class="flash" id="flash" hidden></div>
+<div class="big" id="big" hidden>
+  <div class="bh"><div class="bt" id="bigTitle"></div><button class="btn" id="bigClose" type="button">Fermer</button></div>
+  <div class="bc" id="bigClock">00:00</div>
+  <div class="cols"><div><h3>Arrivés</h3><ul id="bigIn"></ul></div><div><h3>Encore dehors</h3><ul id="bigOut"></ul></div></div>
+</div>
+<div class="veil" id="veil" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"></div></div>
+
+<script>
+(function(){
+'use strict';
+var LS='backyard-state-v1';
+var $=function(s){return document.querySelector(s)};
+function def(){return {cfg:{shortKm:5,shortLaps:5,shortMin:45,classicKm:6.7,classicMin:60},runners:[],laps:[],over:false,winner:null,updated:0,skip:{}}}
+var S=def(), tab='course', admin=false, dbDoc=null, dbBusy=false, dbAgain=false, dbTimer=null, expiredSeen=0, ac=null;
+
+/* ---------- utilitaires ---------- */
+function h(tag,props){
+  var el=document.createElement(tag);
+  for(var k in (props||{})){
+    var v=props[k];
+    if(k==='class')el.className=v;
+    else if(k==='text')el.textContent=v;
+    else if(k.slice(0,2)==='on')el.addEventListener(k.slice(2),v);
+    else el.setAttribute(k,v);
+  }
+  for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c!=null)el.appendChild(typeof c==='string'?document.createTextNode(c):c)}
+  return el;
+}
+function pad(n){return n<10?'0'+n:''+n}
+function fmt(ms){
+  if(ms<0)ms=0;var s=Math.floor(ms/1000),m=Math.floor(s/60),hh=Math.floor(m/60);
+  return hh>0?hh+':'+pad(m%60)+':'+pad(s%60):pad(m)+':'+pad(s%60);
+}
+function hm(ts){var d=new Date(ts);return pad(d.getHours())+':'+pad(d.getMinutes())}
+function num(x){return Number(x).toLocaleString('fr-FR',{maximumFractionDigits:2})}
+function runner(id){for(var i=0;i<S.runners.length;i++)if(S.runners[i].id===id)return S.runners[i];return null}
+function curLap(){var l=S.laps[S.laps.length-1];return l&&!l.closed?l:null}
+function phaseOf(n){return n<=S.cfg.shortLaps?'short':'classic'}
+function phaseInfo(p){return p==='short'?{km:S.cfg.shortKm,min:S.cfg.shortMin,label:'Boucle courte'}:{km:S.cfg.classicKm,min:S.cfg.classicMin,label:'Boucle classique'}}
+function completed(r){var c=0;S.laps.forEach(function(l){if(l.arr[r.id]!=null)c++});return c}
+function total(r){var t=0;S.laps.forEach(function(l){if(l.arr[r.id]!=null)t+=l.arr[r.id]-l.start});return t}
+function speedText(km,min){var v=km/(min/60);var p=60/v;var pm=Math.floor(p),ps=Math.round((p-pm)*60);if(ps===60){pm++;ps=0}return num(Math.round(v*10)/10)+' km/h minimum, soit '+pm+':'+pad(ps)+' par km'}
+function uid(){return 'r'+Math.random().toString(36).slice(2,8)}
+function beep(f,d){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();var o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f||880;g.gain.value=.15;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+(d||.25))}catch(e){}}
+
+/* ---------- sauvegarde ---------- */
+function normalize(d){
+  var b=def();d=d||{};
+  b.cfg=Object.assign(b.cfg,d.cfg||{});
+  b.runners=Array.isArray(d.runners)?d.runners:[];
+  b.laps=Array.isArray(d.laps)?d.laps:[];
+  b.skip=d.skip||{};b.over=!!d.over;b.winner=d.winner||null;b.updated=d.updated||0;
+  return b;
+}
+function setSync(kind){
+  var el=$('#sync');el.className='sync '+(kind==='ok'?'ok':kind==='err'?'err':'');
+  el.lastChild.textContent=kind==='ok'?(admin?'En ligne, organisateur':'En direct'):kind==='err'?'Hors ligne':kind==='local'?'Mode local (Firebase non configuré)':'Connexion…';
+}
+function localSave(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
+function queueDb(){if(!dbDoc||!admin)return;clearTimeout(dbTimer);dbTimer=setTimeout(pushDb,300)}
+function pushDb(){
+  if(!dbDoc||!admin)return;
+  if(dbBusy){dbAgain=true;return}
+  dbBusy=true;
+  var p;
+  try{p=Promise.resolve(dbDoc.set({v:1,json:JSON.stringify(S),updatedAt:new Date().toISOString()}))}catch(e){p=Promise.reject(e)}
+  p.then(function(){setSync('ok')},function(){setSync('err');showErr('Enregistrement refusé : ce compte Google n\u2019est pas celui de l\u2019organisateur.')}).then(function(){dbBusy=false;if(dbAgain){dbAgain=false;pushDb()}});
+}
+function showErr(t){openSheet('Erreur',[h('p',{class:'muted',text:t}),sheetBtn('Fermer','',null)])}
+function save(){if(!admin)return;S.updated=Date.now();localSave();queueDb();renderAll()}
+function login(){
+  var auth=firebase.auth(),prov=new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(prov).catch(function(e){if(e&&/popup/.test(e.code||''))auth.signInWithRedirect(prov);else showErr('Connexion impossible : '+(e&&e.message||'erreur'))});
+}
+function initDb(){
+  var cfg=window.FIREBASE_CONFIG||{};
+  if(!window.firebase||!cfg.apiKey){try{P=JSON.parse(localStorage.getItem('backyard-prof')||'{}');PR=JSON.parse(localStorage.getItem('backyard-pron')||'{}')}catch(e){}admin=true;loaded=true;ensureTopic();setSync('local');renderAll();return}
+  firebase.initializeApp(cfg);
+  dbDoc=firebase.database().ref('backyard/etat');
+  firebase.auth().onAuthStateChanged(function(u){admin=!!u;ensureTopic();$('#loginBtn').textContent=u?'Déconnexion':'Organisateur';if(!admin&&tab==='set')tab='course';renderAll()});
+  $('#loginBtn').addEventListener('click',function(){if(admin)firebase.auth().signOut();else login()});
+  profRef=firebase.database().ref('backyard/profils');
+  profRef.on('value',function(sn){P=sn.val()||{};renderProfils();if(!$('#veil').hidden&&false)closeSheet()});
+  pronRef=firebase.database().ref('backyard/pronos');
+  pronRef.on('value',function(sn){PR=sn.val()||{};renderPronos()});
+  var t=setTimeout(function(){setSync('err')},10000);
+  dbDoc.on('value',function(snap){
+    clearTimeout(t);setSync('ok');
+    var d=snap.val();
+    if(d&&d.json){try{S=normalize(JSON.parse(d.json));localSave()}catch(e){}}
+    else{S=def();if(admin&&S.updated>0)queueDb()}
+    loaded=true;ensureTopic();renderAll();
+  },function(){clearTimeout(t);setSync('err')});
+}
+
+/* ---------- actions ---------- */
+function startLap(){
+  if(S.over||curLap())return;
+  var starters=S.runners.filter(function(r){return r.status==='in'&&!S.skip[r.id]});
+  if(!starters.length)return;
+  S.runners.forEach(function(r){if(r.status==='in'&&S.skip[r.id]){r.status='out';r.reason='abandon';r.outAt=Date.now()}});
+  S.skip={};
+  var n=S.laps.length+1,ph=phaseOf(n),info=phaseInfo(ph);
+  S.laps.push({n:n,phase:ph,start:Date.now(),limit:info.min*60000,starters:starters.map(function(r){return r.id}),arr:{},closed:false});
+  expiredSeen=0;
+  try{if(navigator.wakeLock)navigator.wakeLock.request('screen').catch(function(){})}catch(e){}
+  beep(988,.4);notify('Tour '+n+' lancé',info.label+' \u00b7 '+num(info.km)+' km, retour avant '+hm(Date.now()+info.min*60000));save();
+}
+function toggleArrival(id){
+  var lap=curLap(),r=runner(id);
+  if(!lap||!r||r.status!=='in'||lap.starters.indexOf(id)<0||lap.arr[id]!=null)return;
+  lap.arr[id]=Math.min(Date.now(),lap.start+lap.limit);
+  save();
+}
+function undoArrival(id){var lap=curLap();if(lap&&lap.arr[id]!=null){delete lap.arr[id];save()}}
+function closeLap(){
+  var lap=curLap();if(!lap)return;
+  var inLap=lap.starters.map(runner).filter(function(r){return r&&r.status==='in'});
+  var arrived=inLap.filter(function(r){return lap.arr[r.id]!=null});
+  inLap.forEach(function(r){if(lap.arr[r.id]==null){r.status='out';r.reason='hors délai';r.outAt=Date.now()}});
+  lap.closed=true;
+  var alive=S.runners.filter(function(r){return r.status==='in'});
+  if(lap.starters.length===1&&arrived.length===1){S.over=true;S.winner=arrived[0].id}
+  else if(alive.length===0){S.over=true;S.winner=null}
+  save();
+}
+function abandon(id){var r=runner(id);if(r&&r.status==='in'){r.status='out';r.reason='abandon';r.outAt=Date.now();save()}}
+function reinstate(id){var r=runner(id);if(r&&r.status==='out'){r.status='in';r.reason=null;S.over=false;S.winner=null;save()}}
+function addNames(text){
+  var seen={};S.runners.forEach(function(r){seen[r.name.toLowerCase()]=1});
+  var added=0;
+  text.split(/[\n,;]+/).forEach(function(x){
+    x=x.trim();if(!x||seen[x.toLowerCase()])return;
+    seen[x.toLowerCase()]=1;S.runners.push({id:uid(),name:x,status:'in',reason:null});added++;
+  });
+  if(added)save();
+}
+function removeRunner(id){if(S.laps.length)return;S.runners=S.runners.filter(function(r){return r.id!==id});save()}
+
+/* ---------- fenêtres ---------- */
+function openSheet(title,nodes){
+  var sh=$('#sheet');sh.textContent='';
+  sh.appendChild(h('h3',{id:'sheetTitle',text:title}));
+  nodes.forEach(function(n){sh.appendChild(n)});
+  $('#veil').hidden=false;
+}
+function closeSheet(){$('#veil').hidden=true;$('#sheet').textContent=''}
+function sheetBtn(label,cls,fn){return h('button',{class:'btn '+(cls||''),type:'button',text:label,onclick:function(){closeSheet();if(fn)fn()}})}
+function runnerMenu(r){
+  var lap=curLap(),nodes=[];
+  if(lap&&lap.arr[r.id]!=null&&r.status==='in')nodes.push(sheetBtn('Annuler l’arrivée de ce tour','',function(){undoArrival(r.id)}));
+  if(r.status==='in')nodes.push(sheetBtn('Abandon','danger',function(){abandon(r.id)}));
+  if(r.status==='out')nodes.push(sheetBtn('Remettre en course','go',function(){reinstate(r.id)}));
+  nodes.push(sheetBtn('Fermer','',null));
+  openSheet(r.name,nodes);
+}
+
+/* ---------- classement et prix ---------- */
+function ranking(){
+  var rows=S.runners.map(function(r){return {r:r,n:completed(r),t:total(r)}});
+  rows.sort(function(a,b){
+    if(S.winner){if(a.r.id===S.winner)return -1;if(b.r.id===S.winner)return 1}
+    if(b.n!==a.n)return b.n-a.n;
+    var ai=a.r.status==='in'?0:1,bi=b.r.status==='in'?0:1;
+    if(ai!==bi)return ai-bi;
+    return a.t-b.t;
+  });
+  return rows;
+}
+function lapTimes(r,ph){var ts=[];S.laps.forEach(function(l){if((!ph||l.phase===ph)&&l.arr[r.id]!=null)ts.push(l.arr[r.id]-l.start)});return ts}
+function stat(ts){if(!ts.length)return null;var sum=0,mn=ts[0],mx=ts[0];ts.forEach(function(t){sum+=t;if(t<mn)mn=t;if(t>mx)mx=t});return {n:ts.length,avg:sum/ts.length,min:mn,max:mx}}
+function globalStats(){
+  var out=[];
+  [['short','Boucle courte'],['classic','Boucle classique']].forEach(function(x){
+    var all=[];S.runners.forEach(function(r){all=all.concat(lapTimes(r,x[0]))});
+    var st=stat(all),fast=null,slow=null;
+    allArrivals().forEach(function(a){if(a.lap.phase!==x[0])return;if(!fast||a.t<fast.t)fast=a;if(!slow||a.t>slow.t)slow=a});
+    out.push({title:x[1],st:st,fast:fast,slow:slow});
+  });
+  return out;
+}
+function allArrivals(){
+  var out=[];
+  S.laps.forEach(function(l){Object.keys(l.arr).forEach(function(id){out.push({id:id,lap:l,t:l.arr[id]-l.start,margin:l.start+l.limit-l.arr[id]})})});
+  return out;
+}
+function prizes(){
+  var arr=allArrivals(),res=[];
+  function fast(ph,title){
+    var best=null;arr.forEach(function(a){if(a.lap.phase===ph&&(!best||a.t<best.t))best=a});
+    res.push({title:title,who:best?runner(best.id).name:'—',val:best?fmt(best.t)+' au tour '+best.lap.n:'Pas encore de tour'});
+  }
+  fast('short','Tour le plus rapide, boucle courte');
+  fast('classic','Tour le plus rapide, boucle classique');
+  var bestReg=null;
+  ['classic','short'].forEach(function(ph){
+    if(bestReg)return;
+    S.runners.forEach(function(r){
+      var ts=[];S.laps.forEach(function(l){if(l.phase===ph&&l.arr[r.id]!=null)ts.push(l.arr[r.id]-l.start)});
+      if(ts.length>=3){var spread=Math.max.apply(null,ts)-Math.min.apply(null,ts);if(!bestReg||spread<bestReg.s)bestReg={r:r,s:spread,n:ts.length,ph:ph}}
+    });
+  });
+  res.push({title:'Le plus régulier',who:bestReg?bestReg.r.name:'—',val:bestReg?'Écart de '+fmt(bestReg.s)+' sur '+bestReg.n+' tours':'Il faut au moins 3 tours dans la même boucle'});
+  var gong=null;arr.forEach(function(a){if(!gong||a.margin<gong.margin)gong=a});
+  res.push({title:'Pile au gong',who:gong?runner(gong.id).name:'—',val:gong?'Arrivé '+Math.round(gong.margin/1000)+' s avant la limite, tour '+gong.lap.n:'Pas encore de tour'});
+  return res;
+}
+function statusText(r){
+  var n=completed(r);
+  if(S.winner===r.id)return 'Vainqueur';
+  if(r.status==='in')return S.over?'Arrivé au bout':'En course';
+  return (r.reason==='abandon'?'Abandon':'Hors délai')+' après '+n+' tour'+(n>1?'s':'');
+}
+
+/* ---------- affichage ---------- */
+function renderTop(){
+  document.querySelector('[data-tab="set"]').hidden=!admin;
+  document.querySelectorAll('.tabs button').forEach(function(b){b.setAttribute('aria-selected',b.dataset.tab===tab?'true':'false')});
+  ['course','rank','fil','hist','pron','prof','set'].forEach(function(t){$('#v-'+t).hidden=t!==tab});
+}
+function renderCourse(){
+  var has=S.runners.length>0;
+  $('#panel').hidden=!has;$('#emptyBox').hidden=has;$('#goSet').hidden=!admin;$('#emptyBox').querySelector('p').textContent=admin?'Ajoute les noms des participants dans Réglages, puis reviens ici pour lancer le premier tour.':'L\u2019organisateur prépare la course. Cette page se met à jour toute seule.';$('#tiles').hidden=!has;
+  if(!has){$('#tilesHelp').textContent='';return}
+  var lap=curLap(),btn=$('#mainBtn'),alertEl=$('#alert'),title=$('#lapTitle'),chip=$('#phaseChip');
+  var n=lap?lap.n:S.laps.length+1,ph=lap?lap.phase:phaseOf(n),info=phaseInfo(ph);
+  var startersIn=S.runners.filter(function(r){return r.status==='in'&&!S.skip[r.id]});
+  alertEl.hidden=true;alertEl.className='alert';
+  if(S.over){
+    title.textContent='Épreuve terminée';chip.textContent='Fin';
+    $('#rule').textContent='';btn.hidden=true;
+    alertEl.hidden=false;
+    var w=S.winner?runner(S.winner):null;
+    if(w){alertEl.className='alert win';alertEl.textContent='Victoire de '+w.name+' avec '+completed(w)+' tours ('+num(Math.round((S.cfg.shortKm*Math.min(completed(w),S.cfg.shortLaps)+S.cfg.classicKm*Math.max(0,completed(w)-S.cfg.shortLaps))*10)/10)+' km).'}
+    else alertEl.textContent='Plus personne en course : égalité entre les derniers à avoir terminé un tour.';
+    renderTiles(lap);return;
+  }
+  btn.hidden=!admin;
+  title.textContent='Tour '+n;chip.textContent=info.label+' · '+num(info.km)+' km';
+  $('#rule').textContent='Limite '+info.min+' min · '+speedText(info.km,info.min);
+  if(lap){
+    var waiting=lap.starters.map(runner).filter(function(r){return r&&r.status==='in'&&lap.arr[r.id]==null});
+    var exp=Date.now()>=lap.start+lap.limit;
+    if(exp){
+      btn.className='btn danger';btn.disabled=false;
+      btn.textContent='Valider le tour et les éliminations'+(waiting.length?' ('+waiting.length+')':'');
+      if(waiting.length){alertEl.hidden=false;alertEl.textContent='Temps écoulé. Pas arrivés : '+waiting.map(function(r){return r.name}).join(', ')+'. Touche un nom si l’arrivée a été oubliée, sinon valide.'}
+    }else if(!waiting.length){
+      btn.className='btn go';btn.disabled=false;btn.textContent='Tous arrivés : clôturer le tour';
+    }else{
+      btn.className='btn';btn.disabled=true;btn.textContent='Tour en cours · '+waiting.length+' à attendre';
+    }
+  }else{
+    var m=startersIn.length;
+    btn.className='btn primary';btn.disabled=m===0;
+    btn.textContent='Donner le départ du tour '+n+' ('+m+' coureur'+(m>1?'s':'')+')';
+    if(n===S.cfg.shortLaps+1&&S.cfg.shortLaps>0){alertEl.hidden=false;alertEl.textContent='Début de la phase classique : boucle de '+num(S.cfg.classicKm)+' km, un départ toutes les '+S.cfg.classicMin+' min.'}
+  }
+  renderTiles(lap);
+  var ub=$('#undoBtn'),la=lastArrival(lap);
+  ub.hidden=!(admin&&la);if(la)ub.textContent='Annuler l\u2019arrivée de '+(runner(la)?runner(la).name:'');
+  tick();
+}
+function renderTiles(lap){
+  var box=$('#tiles');box.textContent='';
+  var help=$('#tilesHelp');
+  help.textContent=!admin?'':!lap&&!S.over&&S.laps.length?'Avant de relancer : touche le nom de ceux qui ne repartent pas.':lap?'Touche un nom au moment où la personne franchit la ligne. Le bouton ⋯ sert aux abandons et aux corrections.':'';
+  S.runners.forEach(function(r,i){
+    var cls='tile',sub='',main;
+    var arrived=lap&&lap.arr[r.id]!=null;
+    var isStarter=lap&&lap.starters.indexOf(r.id)>=0&&r.status==='in';
+    if(r.status==='out'){cls+=' out';sub=statusText(r)}
+    else if(lap&&isStarter&&arrived){cls+=' done';sub='Arrivé en '+fmt(lap.arr[r.id]-lap.start)}
+    else if(lap&&isStarter){cls+=' wait';sub='En course'}
+    else if(!lap&&!S.over&&S.laps.length&&S.skip[r.id]){cls+=' out';sub='Ne repart pas'}
+    else if(!lap&&!S.over&&S.laps.length){sub=completed(r)+' tour'+(completed(r)>1?'s':'')+' \u00b7 repart'}
+    else {sub=completed(r)+' tour'+(completed(r)>1?'s':'')+' terminé'+(completed(r)>1?'s':'')}
+    main=h('button',{class:'main',type:'button',onclick:function(){toggleArrival(r.id)}},
+      h('span',{class:'bib',text:'N° '+(i+1)}),h('span',{class:'nm',text:r.name}),h('span',{class:'sub',text:sub}));
+    var canSkip=admin&&!lap&&!S.over&&S.laps.length>0&&r.status==='in';
+    if(canSkip)main.addEventListener('click',function(){if(S.skip[r.id])delete S.skip[r.id];else S.skip[r.id]=true;save()});
+    else if(!admin||!(lap&&isStarter&&!arrived))main.disabled=true;
+    main.setAttribute('aria-label',r.name+', '+sub);
+    var more=h('button',{class:'more',type:'button','aria-label':'Actions pour '+r.name,text:'⋯',onclick:function(){runnerMenu(r)}});
+    box.appendChild(h('div',{class:cls},main,admin?more:null));
+  });
+}
+function renderRank(){
+  var body=$('#rankBody');body.textContent='';
+  ranking().forEach(function(x,i){
+    var st=stat(lapTimes(x.r));
+    var tr=h('tr',{class:S.winner===x.r.id?'winner':x.r.status==='out'?'outrow':''},
+      h('td',{text:String(i+1)}),h('td',{text:x.r.name}),h('td',{class:'num',text:String(x.n)}),h('td',{class:'num',text:num(kmOf(x.r))}),h('td',{class:'num',text:x.n?fmt(x.t):'—'}),h('td',{class:'num',text:st?fmt(st.avg):'—'}),h('td',{class:'num',text:st?fmt(st.min):'—'}),h('td',{class:'num',text:st?fmt(st.max):'—'}),h('td',{text:statusText(x.r)}));
+    body.appendChild(tr);
+  });
+  var gs=$('#gstats');gs.textContent='';
+  globalStats().forEach(function(g){
+    var c=h('div',{class:'card prize'},h('h3',{text:g.title}));
+    if(!g.st){c.appendChild(h('div',{class:'val',text:'Pas encore de tour'}))}
+    else{
+      c.appendChild(h('div',{class:'who',text:'Moyenne '+fmt(g.st.avg)}));
+      c.appendChild(h('div',{class:'val',text:g.st.n+' passages'}));
+      c.appendChild(h('div',{class:'val',text:'Plus rapide : '+fmt(g.fast.t)+' ('+runner(g.fast.id).name+', tour '+g.fast.lap.n+')'}));
+      c.appendChild(h('div',{class:'val',text:'Plus lente : '+fmt(g.slow.t)+' ('+runner(g.slow.id).name+', tour '+g.slow.lap.n+')'}));
+    }
+    gs.appendChild(c);
+  });
+  var pz=$('#prizes');pz.textContent='';
+  prizes().forEach(function(p){pz.appendChild(h('div',{class:'card prize'},h('h3',{text:p.title}),h('div',{class:'who',text:p.who}),h('div',{class:'val',text:p.val})))});
+}
+function renderHist(){
+  var head=$('#histHead'),body=$('#histBody');head.textContent='';body.textContent='';
+  $('#histEmpty').hidden=S.laps.length>0;
+  if(!S.laps.length)return;
+  var tr=h('tr',null,h('th',{text:'Coureur'}));
+  S.laps.forEach(function(l){tr.appendChild(h('th',{class:'num',text:'T'+l.n+(l.phase==='short'?' c':' k')}))});
+  head.appendChild(tr);
+  S.runners.forEach(function(r){
+    var row=h('tr',null,h('td',{text:r.name}));
+    S.laps.forEach(function(l){
+      var started=l.starters.indexOf(r.id)>=0;
+      if(l.arr[r.id]!=null)row.appendChild(h('td',{class:'num',text:fmt(l.arr[r.id]-l.start)}));
+      else if(started&&l.closed)row.appendChild(h('td',{class:'num x',text:'✕'}));
+      else row.appendChild(h('td',{class:'num',text:started?'…':''}));
+    });
+    body.appendChild(row);
+  });
+  body.appendChild(h('tr',null,h('td',{class:'muted',colspan:String(S.laps.length+1),text:'c = boucle courte, k = boucle classique. ✕ = hors délai ou abandon.'})));
+}
+function renderSet(){
+  var c=S.cfg;
+  [['cShortLaps','shortLaps'],['cShortKm','shortKm'],['cShortMin','shortMin'],['cClassicKm','classicKm'],['cClassicMin','classicMin']].forEach(function(p){
+    var el=$('#'+p[0]);if(document.activeElement!==el)el.value=c[p[1]];
+  });
+  $('#speedHint').textContent='Boucle courte : '+speedText(c.shortKm,c.shortMin)+'. Boucle classique : '+speedText(c.classicKm,c.classicMin)+'.';
+  var ul=$('#rlist');ul.textContent='';
+  S.runners.forEach(function(r,i){
+    var li=h('li',null,h('span',{text:(i+1)+'. '+r.name}));
+    if(!S.laps.length)li.appendChild(h('button',{class:'btn',type:'button','aria-label':'Retirer '+r.name,text:'Retirer',onclick:function(){removeRunner(r.id)}}));
+    ul.appendChild(li);
+  });
+  $('#rhint').textContent=S.runners.length?S.runners.length+' coureur'+(S.runners.length>1?'s':'')+'. Une fois le premier tour lancé, on ne retire plus personne : utilise Abandon dans l’onglet Course.':'Aucun coureur pour l’instant.';
+}
+function renderAll(){renderFeed();renderBig();renderPronos();renderProfils();renderTop();renderCourse();renderRank();renderHist();renderSet()}
+
+/* ---------- chrono ---------- */
+function tick(){
+  checkAlerts(curLap());
+  if(!$('#big').hidden)$('#bigClock').textContent=$('#clock').textContent;
+  var lap=curLap(),clock=$('#clock'),cap=$('#clockCap'),bar=$('#bar'),fill=bar.firstElementChild;
+  if(S.over||!S.runners.length){return}
+  clock.classList.remove('over');bar.classList.remove('late');
+  if(lap){
+    var el=Date.now()-lap.start,left=lap.limit-el;
+    if(left>=0){clock.textContent=fmt(left);cap.textContent='Temps restant · départ à '+hm(lap.start)+', limite à '+hm(lap.start+lap.limit);fill.style.width=Math.min(100,el/lap.limit*100)+'%'}
+    else{clock.textContent='+'+fmt(-left);clock.classList.add('over');bar.classList.add('late');cap.textContent='Temps écoulé';fill.style.width='100%';
+      if(expiredSeen!==lap.n){expiredSeen=lap.n;beep(440,.6);renderCourse()}}
+  }else{
+    var prev=S.laps[S.laps.length-1],n=S.laps.length+1,info=phaseInfo(phaseOf(n));
+    if(prev){
+      var sched=prev.start+prev.limit,d=sched-Date.now();
+      if(d>0){clock.textContent=fmt(d);cap.textContent='Prochain départ prévu à '+hm(sched);fill.style.width=Math.max(0,100-d/prev.limit*100)+'%'}
+      else{clock.textContent='00:00';cap.textContent='Heure de départ atteinte';fill.style.width='100%'}
+    }else{clock.textContent=fmt(info.min*60000);cap.textContent='Durée du tour';fill.style.width='0%'}
+  }
+}
+
+/* ---------- résultat copié ---------- */
+function resultText(){
+  var lines=['Backyard, résultats'];
+  var w=S.winner?runner(S.winner):null;
+  if(w)lines.push('Vainqueur : '+w.name);
+  lines.push('');
+  ranking().forEach(function(x,i){lines.push((i+1)+'. '+x.r.name+' : '+x.n+' tour'+(x.n>1?'s':'')+(x.n?' en '+fmt(x.t):'')+' ('+statusText(x.r)+')')});
+  lines.push('');
+  prizes().forEach(function(p){lines.push(p.title+' : '+p.who+' ('+p.val+')')});
+  return lines.join('\n');
+}
+function copyResult(){
+  var text=resultText(),ta=h('textarea',{readonly:'readonly'});ta.value=text;
+  var done=false;
+  function fallback(){openSheet('Résultat à copier',[ta,sheetBtn('Fermer','',null)]);ta.focus();ta.select()}
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){openSheet('Résultat copié',[h('p',{class:'muted',text:'Le classement et les prix sont dans le presse-papiers.'}),sheetBtn('Fermer','',null)])},fallback);done=true}
+  }catch(e){}
+  if(!done)fallback();
+}
+
+/* ---------- alertes, notifications, écran géant, annulation ---------- */
+var fired={}, flashT=null, loaded=false;
+function notify(title,msg){
+  if(!admin||!S.cfg.ntfy)return;
+  try{fetch('https://ntfy.sh/',{method:'POST',body:JSON.stringify({topic:S.cfg.ntfy,title:title,message:msg,priority:4,tags:['runner']})}).catch(function(){})}catch(e){}
+}
+function flash(t,sub,kind,tone){
+  var el=$('#flash');el.textContent='';
+  el.appendChild(h('div',{class:'ft',text:t}));el.appendChild(h('div',{class:'fs',text:sub||''}));
+  el.className='flash '+(kind||'');el.hidden=false;
+  clearTimeout(flashT);flashT=setTimeout(function(){el.hidden=true},8000);
+  beep(tone||880,.5);setTimeout(function(){beep(tone||880,.5)},700);
+  try{if(navigator.vibrate)navigator.vibrate([300,150,300])}catch(e){}
+}
+function checkAlerts(lap){
+  if(!lap)return;
+  var now=Date.now(),left=lap.start+lap.limit-now,next=lap.n+1,at=hm(lap.start+lap.limit);
+  if(now-lap.start<20000&&!fired[lap.n+':s']){fired[lap.n+':s']=1;flash('Tour '+lap.n+' lancé','Retour avant '+at,'',988)}
+  [10,5,1].forEach(function(m){
+    var ms=m*60000,k=lap.n+':'+m;
+    if(lap.limit>ms&&left<=ms&&left>ms-30000&&!fired[k]){
+      fired[k]=1;flash('Départ dans '+m+' min','Tour '+next+' à '+at,m===1?'stop':'warn',m===1?660:880);
+      notify('Départ dans '+m+' min','Tour '+next+' à '+at+'. Tous sur la ligne.');
+    }
+  });
+  if(left<=0&&left>-30000&&!fired[lap.n+':0']){
+    fired[lap.n+':0']=1;flash('Temps écoulé','Tour '+lap.n+' terminé. Tous sur la ligne pour le tour '+next,'stop',440);
+    notify('Temps écoulé','Tour '+lap.n+' terminé. Départ du tour '+next+' maintenant.');
+  }
+}
+function ensureTopic(){
+  if(admin&&loaded&&!S.cfg.ntfy){S.cfg.ntfy='backyard-'+Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,6);save()}
+}
+function openAlerts(){
+  var t=S.cfg.ntfy,nodes=[];
+  nodes.push(h('p',{class:'muted',text:'Sur cette page : un bip et un grand écran apparaissent à 10, 5 et 1 minute du prochain départ, puis à la fin du temps. Il faut garder la page ouverte.'}));
+  if(t){
+    nodes.push(h('p',{class:'muted',text:'Pour recevoir des notifications sur le téléphone même écran éteint : installe l\u2019appli gratuite ntfy (iPhone ou Android), puis abonne-toi au sujet ci-dessous.'}));
+    nodes.push(h('div',{class:'card'},h('b',{text:'Sujet ntfy'}),h('div',{style:'font-size:20px;overflow-wrap:anywhere',text:t})));
+    nodes.push(h('a',{class:'btn primary',href:'https://ntfy.sh/'+t,target:'_blank',rel:'noopener',text:'Ouvrir le sujet dans ntfy'}));
+  }else nodes.push(h('p',{class:'muted',text:'Le sujet de notification sera créé dès que l\u2019organisateur ouvre la page.'}));
+  nodes.push(sheetBtn('Tester le bip et l\u2019écran','',function(){flash('Test','Alerte affichée sur cet appareil','warn',880)}));
+  if(admin&&t)nodes.push(sheetBtn('Envoyer une notification de test','',function(){notify('Test','Les notifications du backyard fonctionnent.')}));
+  nodes.push(sheetBtn('Fermer','',null));
+  openSheet('Alertes',nodes);
+}
+function undoLast(){
+  var lap=curLap();if(!lap)return;
+  var best=null;Object.keys(lap.arr).forEach(function(id){if(!best||lap.arr[id]>lap.arr[best])best=id});
+  if(best){delete lap.arr[best];save()}
+}
+function lastArrival(lap){var best=null;if(lap)Object.keys(lap.arr).forEach(function(id){if(!best||lap.arr[id]>lap.arr[best])best=id});return best}
+function renderBig(){
+  var b=$('#big');if(b.hidden)return;
+  var lap=curLap();
+  $('#bigTitle').textContent=S.over?'Épreuve terminée':lap?'Tour '+lap.n+' \u00b7 '+phaseInfo(lap.phase).label:'Prochain départ';
+  var inU=$('#bigIn'),outU=$('#bigOut');inU.textContent='';outU.textContent='';
+  if(lap){
+    Object.keys(lap.arr).sort(function(a,c){return lap.arr[c]-lap.arr[a]}).forEach(function(id){var r=runner(id);if(r)inU.appendChild(h('li',{class:'in'},h('span',{text:r.name}),h('span',{text:fmt(lap.arr[id]-lap.start)})))});
+    lap.starters.map(runner).filter(function(r){return r&&r.status==='in'&&lap.arr[r.id]==null}).forEach(function(r){outU.appendChild(h('li',null,h('span',{text:r.name}),h('span',{text:'\u2026'})))});
+  }else{
+    S.runners.filter(function(r){return r.status==='in'&&!S.skip[r.id]}).forEach(function(r){outU.appendChild(h('li',null,h('span',{text:r.name}),h('span',{text:completed(r)+' t.'})))});
+  }
+}
+
+/* ---------- fil d'événements, distances ---------- */
+function kmOf(r){var k=0;S.laps.forEach(function(l){if(l.arr[r.id]!=null)k+=l.phase==='short'?S.cfg.shortKm:S.cfg.classicKm});return k}
+function sinceStart(r){
+  if(!S.laps.length)return 0;
+  var t0=S.laps[0].start,end;
+  if(r.status==='out'||S.over){var m=0;S.laps.forEach(function(l){if(l.arr[r.id]!=null&&l.arr[r.id]>m)m=l.arr[r.id]});end=m||t0}
+  else end=Date.now();
+  return end-t0;
+}
+function events(){
+  var ev=[];
+  S.laps.forEach(function(l){
+    var info=l.phase==='short'?'boucle courte':'boucle classique';
+    ev.push({t:l.start,k:'',x:'Tour '+l.n+' lancé ('+info+', '+l.starters.length+' coureur'+(l.starters.length>1?'s':'')+')'});
+    var ids=Object.keys(l.arr).sort(function(a,b){return l.arr[a]-l.arr[b]});
+    ids.forEach(function(id,i){
+      var r=runner(id);if(!r)return;
+      ev.push({t:l.arr[id],k:i===0?'win':'',x:r.name+(i===0?' remporte le tour ':' termine le tour ')+l.n+' en '+fmt(l.arr[id]-l.start)});
+    });
+  });
+  S.runners.forEach(function(r){
+    if(r.status==='out'&&r.outAt){
+      var n=completed(r)+1;
+      ev.push({t:r.outAt,k:'bad',x:r.name+(r.reason==='abandon'?' abandonne au tour ':' est éliminé au tour ')+n+' ('+completed(r)+' tour'+(completed(r)>1?'s':'')+' validé'+(completed(r)>1?'s':'')+')'});
+    }
+  });
+  if(S.over&&S.winner&&runner(S.winner)){
+    var last=0;ev.forEach(function(e){if(e.t>last)last=e.t});
+    ev.push({t:last+1,k:'win',x:'Victoire de '+runner(S.winner).name+' avec '+completed(runner(S.winner))+' tours'});
+  }
+  ev.sort(function(a,b){return b.t-a.t});
+  return ev;
+}
+function renderFeed(){
+  var ul=$('#feed');if(!ul)return;ul.textContent='';
+  var ev=events().slice(0,80);
+  if(!ev.length){ul.appendChild(h('li',null,h('span',{class:'muted',text:'Rien pour l\u2019instant. Les événements de la course apparaîtront ici.'})));return}
+  ev.forEach(function(e){ul.appendChild(h('li',{class:e.k},h('time',{text:hm(e.t)}),h('span',{text:e.x})))});
+}
+
+/* ---------- pronos ---------- */
+var PR={}, pronRef=null, myPseudo='';
+try{myPseudo=localStorage.getItem('backyard-pseudo')||''}catch(e){}
+function pkey(n){return n.toLowerCase().replace(/[.#$\[\]\/\s]+/g,'_').slice(0,30)}
+function firstOutIds(){
+  var outs=S.runners.filter(function(r){return r.status==='out'&&r.outAt});
+  if(!outs.length)return [];
+  var m=Math.min.apply(null,outs.map(function(r){return r.outAt}));
+  return outs.filter(function(r){return r.outAt-m<5000}).map(function(r){return r.id});
+}
+function bestClassic(){var b=null;allArrivals().forEach(function(a){if(a.lap.phase==='classic'&&(!b||a.t<b.t))b=a});return b?b.id:null}
+function pronoScore(p){
+  var pts=0;
+  var counted=S.runners.map(completed),maxN=counted.length?Math.max.apply(null,counted):0;
+  if(S.over&&S.winner&&p.w===S.winner)pts+=5;
+  if(S.over&&p.n!=null){var d=Math.abs(p.n-maxN);pts+=d===0?5:d===1?3:d===2?1:0}
+  if(firstOutIds().indexOf(p.f)>=0)pts+=3;
+  var q=bestClassic();if(q&&p.q===q)pts+=3;
+  return pts;
+}
+function sel(cur,withNone){
+  var el=h('select',{});
+  el.appendChild(h('option',{value:'',text:'Choisir…'}));
+  S.runners.forEach(function(r){var o=h('option',{value:r.id,text:r.name});if(r.id===cur)o.selected=true;el.appendChild(o)});
+  return el;
+}
+function renderPronos(){
+  var f=$('#pronForm');if(!f)return;
+  var open=S.laps.length===0&&!S.over,mine=PR[pkey(myPseudo)]||null;
+  f.textContent='';
+  if(!S.runners.length){f.appendChild(h('p',{class:'muted',text:'Les pronostics ouvriront dès que la liste des coureurs sera prête.'}))}
+  else if(!open){
+    f.appendChild(h('h2',{text:'Pronostics fermés'}));
+    f.appendChild(h('p',{class:'muted',text:'La course a commencé. '+(mine?'Tes choix :':'Tu peux suivre le classement ci-dessous.')}));
+    if(mine){var nm=function(id){var r=runner(id);return r?r.name:'\u2014'};
+      f.appendChild(h('div',{class:'recs'},h('div',null,h('b',{text:'Vainqueur'}),document.createTextNode(nm(mine.w))),h('div',null,h('b',{text:'Tours du vainqueur'}),document.createTextNode(String(mine.n))),h('div',null,h('b',{text:'Premier éliminé'}),document.createTextNode(nm(mine.f))),h('div',null,h('b',{text:'Tour classique le plus rapide'}),document.createTextNode(nm(mine.q)))))}
+  }else{
+    f.appendChild(h('h2',{text:'Fais ton pronostic'}));
+    var pseudo=h('input',{type:'text',maxlength:'20',value:myPseudo,placeholder:'Ton pseudo'});
+    var w=sel(mine&&mine.w),fo=sel(mine&&mine.f),q=sel(mine&&mine.q);
+    var n=h('input',{type:'number',min:'1',max:'200',inputmode:'numeric',value:mine?mine.n:'',placeholder:'Ex. 10'});
+    var msg=h('p',{class:'hint',text:'Modifiable jusqu\u2019au départ du premier tour.'});
+    var go=h('button',{class:'btn primary',type:'button',text:mine?'Mettre à jour':'Valider mon pronostic',onclick:function(){
+      var ps=pseudo.value.trim();
+      if(!ps||!w.value||!fo.value||!q.value||!n.value){msg.textContent='Remplis tous les champs.';return}
+      myPseudo=ps;try{localStorage.setItem('backyard-pseudo',ps)}catch(e){}
+      saveProno(pkey(ps),{name:ps,w:w.value,n:parseInt(n.value,10),f:fo.value,q:q.value});
+      msg.textContent='Pronostic enregistré.';
+    }});
+    f.appendChild(h('label',{class:'f'},'Pseudo',pseudo));
+    f.appendChild(h('label',{class:'f'},'Qui gagne ?',w));
+    f.appendChild(h('label',{class:'f'},'Combien de tours pour le vainqueur ?',n));
+    f.appendChild(h('label',{class:'f'},'Qui est éliminé ou abandonne en premier ?',fo));
+    f.appendChild(h('label',{class:'f'},'Tour le plus rapide en boucle classique ?',q));
+    f.appendChild(go);f.appendChild(msg);
+  }
+  var body=$('#pronBody');body.textContent='';
+  var rows=Object.keys(PR).map(function(k){return {p:PR[k],pts:pronoScore(PR[k])}}).sort(function(a,b){return b.pts-a.pts});
+  rows.forEach(function(x,i){body.appendChild(h('tr',null,h('td',{text:String(i+1)}),h('td',{text:x.p.name}),h('td',{class:'num',text:String(x.pts)})))});
+  if(!rows.length)body.appendChild(h('tr',null,h('td',{colspan:'3',class:'muted',text:'Aucun pronostic pour l\u2019instant.'})));
+  $('#pronRules').textContent='Barème : vainqueur 5 pts, nombre de tours exact 5 pts (écart de 1 : 3 pts, de 2 : 1 pt), premier éliminé 3 pts, tour classique le plus rapide 3 pts. Vainqueur et tours comptent à la fin de la course.';
+}
+function saveProno(k,o){
+  if(!pronoRef){PR[k]=o;try{localStorage.setItem('backyard-pron',JSON.stringify(PR))}catch(e){}renderPronos();return}
+  var go=function(){pronoRef.child(k).set(o).catch(function(){showErr('Enregistrement impossible. Vérifie ta connexion.')})};
+  if(firebase.auth().currentUser)go();
+  else firebase.auth().signInAnonymously().then(go,function(){showErr('Connexion anonyme impossible côté Firebase.')});
+}
+
+/* ---------- profils ---------- */
+var P={}, profRef=null, RECS=[['k1','1 km'],['k5','5 km'],['k10','10 km'],['hm','Semi-marathon'],['m','Marathon'],['ul','Plus longue distance en course']];
+function initials(n){return (n||'?').trim().slice(0,2).toUpperCase()}
+function avatar(r,big){
+  var p=P[r.id]||{};
+  if(p.photo){var im=h('img',{class:'av'+(big?' big':''),alt:r.name,src:p.photo});return im}
+  return h('div',{class:'av'+(big?' big':''),text:initials(r.name),'aria-hidden':'true'});
+}
+function renderProfils(){
+  var g=$('#pgrid');if(!g)return;g.textContent='';
+  $('#profHint').textContent=S.runners.length?'Chacun touche sa fiche pour remplir son profil : photo, phrase, objectif, meilleurs temps du 1 km au marathon et plus longue distance en course.':'Les profils apparaîtront dès que la liste des coureurs sera prête.';
+  S.runners.forEach(function(r){
+    var p=P[r.id]||{};
+    g.appendChild(h('button',{class:'pc',type:'button',onclick:function(){openProfile(r)}},avatar(r,false),h('span',{class:'nm',text:r.name}),h('span',{class:'ph',text:statusText(r)}),h('span',{class:'ph',text:(function(){var st=stat(lapTimes(r));return st?num(kmOf(r))+' km · '+st.n+' tour'+(st.n>1?'s':'')+' · moy. '+fmt(st.avg)+' · meilleur '+fmt(st.min):'Pas encore de tour'})()}),h('span',{class:'ph',text:p.phrase?'\u201c'+p.phrase+'\u201d':'Profil à compléter'})));
+  });
+}
+function openProfile(r){
+  var p=P[r.id]||{},nodes=[avatar(r,true)];
+  if(p.phrase)nodes.push(h('p',{class:'quote',text:'\u201c'+p.phrase+'\u201d'}));
+  if(p.goal)nodes.push(h('div',{class:'card'},h('b',{text:'Objectif'}),h('div',{text:p.goal})));
+  var rec=h('div',{class:'recs'}),any=false;
+  RECS.forEach(function(x){var v=(p.rec||{})[x[0]];if(v){any=true;rec.appendChild(h('div',x[0]==='ul'?{style:'grid-column:1/-1'}:null,h('b',{text:x[1]}),document.createTextNode(v)))}});
+  if(any)nodes.push(rec);
+  var sb=h('div',{class:'recs'}),has=false;
+  [['short','Courte'],['classic','Classique']].forEach(function(x){var st=stat(lapTimes(r,x[0]));if(!st)return;has=true;
+    sb.appendChild(h('div',null,h('b',{text:x[1]+' · moyenne'}),document.createTextNode(fmt(st.avg))));
+    sb.appendChild(h('div',null,h('b',{text:x[1]+' · rapide / lent'}),document.createTextNode(fmt(st.min)+' / '+fmt(st.max))))});
+  if(has){
+    nodes.push(h('b',{text:'Cette course'}));
+    var tot=h('div',{class:'recs'});
+    var kS=0,kC=0;S.laps.forEach(function(l){if(l.arr[r.id]!=null){if(l.phase==='short')kS+=S.cfg.shortKm;else kC+=S.cfg.classicKm}});
+    tot.appendChild(h('div',null,h('b',{text:'Distance totale'}),document.createTextNode(num(kmOf(r))+' km')));
+    tot.appendChild(h('div',null,h('b',{text:'Courte + classique'}),document.createTextNode(num(kS)+' + '+num(kC)+' km')));
+    tot.appendChild(h('div',null,h('b',{text:'Temps couru'}),document.createTextNode(fmt(total(r)))));
+    tot.appendChild(h('div',null,h('b',{text:'Depuis le départ'}),document.createTextNode(fmt(sinceStart(r)))));
+    nodes.push(tot);nodes.push(sb)}
+  if(!p.phrase&&!p.goal&&!any&&!has)nodes.push(h('p',{class:'muted',text:'Ce profil n\u2019est pas encore rempli.'}));
+  nodes.push(sheetBtn('Modifier ce profil','primary',function(){editProfile(r)}));
+  nodes.push(sheetBtn('Fermer','',null));
+  openSheet(r.name,nodes);
+}
+function resizePhoto(file,cb){
+  var rd=new FileReader();
+  rd.onload=function(){var im=new Image();im.onload=function(){
+    var n=256,c=document.createElement('canvas');c.width=c.height=n;var x=c.getContext('2d');
+    var m=Math.min(im.width,im.height),sx=(im.width-m)/2,sy=(im.height-m)/2;
+    x.drawImage(im,sx,sy,m,m,0,0,n,n);cb(c.toDataURL('image/jpeg',.72));
+  };im.onerror=function(){cb(null)};im.src=rd.result};
+  rd.onerror=function(){cb(null)};rd.readAsDataURL(file);
+}
+function saveProfile(id,obj){
+  if(!profRef){P[id]=obj;try{localStorage.setItem('backyard-prof',JSON.stringify(P))}catch(e){}renderProfils();return}
+  var go=function(){profRef.child(id).set(obj).catch(function(){showErr('Enregistrement du profil impossible. Vérifie ta connexion.')})};
+  if(firebase.auth().currentUser)go();
+  else firebase.auth().signInAnonymously().then(go,function(){showErr('Connexion anonyme impossible : active-la dans Firebase (Authentication, méthode de connexion).')});
+}
+function editProfile(r){
+  var p=P[r.id]||{},photo=p.photo||null;
+  var prev=h('div',null,avatar(r,true));
+  var file=h('input',{type:'file',accept:'image/*'});
+  file.addEventListener('change',function(){if(file.files[0])resizePhoto(file.files[0],function(d){if(d){photo=d;prev.textContent='';prev.appendChild(h('img',{class:'av big',alt:'',src:d}))}})});
+  var phrase=h('input',{type:'text',maxlength:'120',value:p.phrase||'',placeholder:'Ta phrase du jour'});
+  var goal=h('input',{type:'text',maxlength:'120',value:p.goal||'',placeholder:'Ex. : 10 tours'});
+  var inputs={},recBox=h('div',{class:'recs'});
+  RECS.forEach(function(x){var i=h('input',{type:'text',maxlength:'20',value:(p.rec||{})[x[0]]||'',placeholder:x[0]==='ul'?'Ex. 80 km, Ultra Marin 2026':(x[0]==='k1'?'Ex. 3:45':'Ex. 22:30 ou 1:45:10')});inputs[x[0]]=i;recBox.appendChild(h('label',{class:'f',style:x[0]==='ul'?'grid-column:1/-1':''},x[1],i))});
+  var save=h('button',{class:'btn primary',type:'button',text:'Enregistrer',onclick:function(){
+    var o={phrase:phrase.value.trim(),goal:goal.value.trim(),rec:{}};
+    RECS.forEach(function(x){var v=inputs[x[0]].value.trim();if(v)o.rec[x[0]]=v});
+    if(photo)o.photo=photo;
+    closeSheet();saveProfile(r.id,o);
+  }});
+  openSheet('Profil de '+r.name,[prev,h('label',{class:'f'},'Photo',file),h('label',{class:'f'},'Ma phrase',phrase),h('label',{class:'f'},'Mon objectif',goal),h('b',{text:'Mes meilleurs temps (laisse vide si tu ne l\u2019as jamais couru)'}),recBox,save,sheetBtn('Annuler','',null)]);
+}
+
+/* ---------- branchements ---------- */
+document.querySelectorAll('.tabs button').forEach(function(b){b.addEventListener('click',function(){tab=b.dataset.tab;renderTop()})});
+$('#alertBtn').addEventListener('click',openAlerts);
+$('#undoBtn').addEventListener('click',undoLast);
+$('#bigBtn').addEventListener('click',function(){$('#big').hidden=false;renderBig();tick()});
+$('#bigClose').addEventListener('click',function(){$('#big').hidden=true});
+$('#flash').addEventListener('click',function(){this.hidden=true});
+$('#goSet').addEventListener('click',function(){tab='set';renderTop()});
+$('#mainBtn').addEventListener('click',function(){var lap=curLap();if(lap)closeLap();else startLap()});
+$('#addBtn').addEventListener('click',function(){var ta=$('#names');addNames(ta.value);ta.value=''});
+$('#copyBtn').addEventListener('click',copyResult);
+$('#resetBtn').addEventListener('click',function(){
+  openSheet('Tout effacer ?',[h('p',{class:'muted',text:'Les coureurs, les tours et les temps seront supprimés. Cette action est définitive.'}),sheetBtn('Oui, tout effacer','danger',function(){S=def();save()}),sheetBtn('Annuler','',null)]);
+});
+$('#veil').addEventListener('click',function(e){if(e.target===$('#veil'))closeSheet()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeSheet()});
+[['cShortLaps','shortLaps',0,50],['cShortKm','shortKm',0.5,100],['cShortMin','shortMin',5,180],['cClassicKm','classicKm',0.5,100],['cClassicMin','classicMin',5,180]].forEach(function(p){
+  $('#'+p[0]).addEventListener('change',function(){
+    var v=parseFloat(this.value.replace(',','.'));
+    if(isNaN(v))v=S.cfg[p[1]];
+    v=Math.min(p[3],Math.max(p[2],v));
+    S.cfg[p[1]]=v;this.value=v;save();
+  });
+});
+
+/* ---------- démarrage ---------- */
+try{var raw=localStorage.getItem(LS);if(raw)S=normalize(JSON.parse(raw))}catch(e){}
+renderAll();
+setInterval(tick,250);
+initDb();
+})();
+</script>
+</body>
+</html>
